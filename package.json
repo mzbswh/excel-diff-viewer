@@ -2,7 +2,7 @@
   "name": "excel-diff-viewer",
   "displayName": "Excel Diff Viewer",
   "description": "A modern side-by-side Excel workbook diff viewer for Visual Studio Code.",
-  "version": "1.3.3",
+  "version": "1.3.4",
   "publisher": "mzbswh",
   "author": {
     "name": "mzbswh"
@@ -27,6 +27,11 @@
   "qna": "https://github.com/mzbswh/excel-diff-viewer/issues",
   "engines": {
     "vscode": "^1.120.0"
+  },
+  "capabilities": {
+    "agentsWindow": {
+      "supported": true
+    }
   },
   "categories": [
     "Other",

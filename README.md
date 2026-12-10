@@ -34,7 +34,7 @@ You can also install it from the Command Palette with **Extensions: Install Exte
 Download the `.vsix` file from the [latest GitHub Release](https://github.com/mzbswh/excel-diff-viewer/releases/latest), then run:
 
 ```bash
-code --install-extension excel-diff-viewer-1.3.3.vsix
+code --install-extension excel-diff-viewer-1.3.4.vsix
 ```
 
 ## Usage
@@ -50,6 +50,8 @@ Automatic takeover can be disabled with `excelDiffViewer.autoOpenScmDiff`.
 ### Compare two files
 
 Run **Excel Diff Viewer: Compare Two Files** from the Command Palette and choose exactly two supported workbooks.
+
+In versions of VS Code that recognize the Agents window support declaration, Excel Diff Viewer appears under **Customizations → Extensions → Supported** and is enabled by default when installed in the default profile.
 
 ### Compare from the Explorer
 

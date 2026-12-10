@@ -2,6 +2,10 @@
 
 All notable changes to Excel Diff Viewer are documented in this file.
 
+## 1.3.4 - 2026-12-10
+
+- Declare support for the VS Code Agents window so Excel Diff Viewer appears under Supported extensions and is enabled by default.
+
 ## 1.3.3 - 2026-11-19
 
 - Fill the editor width by removing the default VS Code page padding and the worksheet's outer spacing and rounded frame. Keep the right scrollbar at the editor edge.
