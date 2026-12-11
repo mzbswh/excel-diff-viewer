@@ -45,8 +45,12 @@
     app: document.getElementById('app'),
     leftName: document.getElementById('left-name'),
     leftDetail: document.getElementById('left-detail'),
+    leftVersion: document.getElementById('left-version'),
+    leftCommit: document.getElementById('left-commit'),
     rightName: document.getElementById('right-name'),
     rightDetail: document.getElementById('right-detail'),
+    rightVersion: document.getElementById('right-version'),
+    rightCommit: document.getElementById('right-commit'),
     summary: document.getElementById('summary'),
     openLocalFile: document.getElementById('open-local-file'),
     sheetSelect: document.getElementById('sheet-select'),
@@ -90,6 +94,10 @@
     'previous-sheet-change', 'next-sheet-change', 'display-options', 'display-options-button', 'toggle-details', 'details-panel',
     'details-address', 'details-content', 'close-details', 'navigation-notice', 'retry-rows'];
   for (const id of extraElements) { elements[id.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase())] = document.getElementById(id); }
+  const fileCards = {
+    left: { name: elements.leftName, detail: elements.leftDetail, version: elements.leftVersion, commit: elements.leftCommit },
+    right: { name: elements.rightName, detail: elements.rightDetail, version: elements.rightVersion, commit: elements.rightCommit }
+  };
   let searchTimer;
   let persistTimer;
   let noticeTimer;
@@ -138,6 +146,8 @@
         message.cellHoverDelay
       );
       vscode.postMessage({ type: 'timing', stage: 'initialize', durationMs: performance.now() - startedAt });
+    } else if (message.type === 'versionLoading') {
+      elements.app.classList.toggle('switching-version', message.loading);
     } else if (message.type === 'cellHoverDelayChanged') {
       state.cellHoverDelay = normalizeCellHoverDelay(message.delay);
     } else if (message.type === 'loadError') {
@@ -186,6 +196,25 @@
     focusChanges,
     cellHoverDelay
   ) {
+    if (state.summary) {
+      elements.app.classList.add('loading');
+      elements.errorBanner.hidden = true;
+      elements.emptyState.hidden = true;
+      state.offset = 0;
+      state.sheetViews = {};
+      state.dataRequestId += 1;
+      state.requestId += 1;
+      state.rowData = null;
+      state.columnView = null;
+      state.changePosition = null;
+      sheetSelections.clear();
+      pendingSheetDirection = null;
+      rowStream.reset();
+      for (const renderer of gridRenderers.values()) { renderer.clear(); }
+      elements.filterSummary.replaceChildren();
+      clearInspector();
+      updateChangePosition();
+    }
     state.summary = summary;
     state.focusChanges = focusChanges === true;
     state.cellHoverDelay = normalizeCellHoverDelay(cellHoverDelay);
@@ -196,18 +225,17 @@
     state.textDiffLayout = normalizeTextDiffLayout(textDiffLayout);
     state.navigationUnit = navigationUnit === 'row' ? 'row' : 'cell';
     state.filter = ['all', 'changed', 'modified', 'added', 'removed'].includes(rowFilter) ? rowFilter : 'all';
-    const leftFileTooltip = formatFileTooltip(summary.left);
-    const rightFileTooltip = formatFileTooltip(summary.right);
-    elements.leftName.textContent = summary.left.name;
-    setTooltip(elements.leftName, leftFileTooltip);
-    elements.leftDetail.textContent = summary.left.detail;
-    setTooltip(elements.leftDetail, leftFileTooltip);
-    setTooltip(elements.leftName.closest('.file-card'), leftFileTooltip);
-    elements.rightName.textContent = summary.right.name;
-    setTooltip(elements.rightName, rightFileTooltip);
-    elements.rightDetail.textContent = summary.right.detail;
-    setTooltip(elements.rightDetail, rightFileTooltip);
-    setTooltip(elements.rightName.closest('.file-card'), rightFileTooltip);
+    for (const [side, card] of Object.entries(fileCards)) {
+      const file = summary[side];
+      card.name.textContent = file.name;
+      card.detail.textContent = file.detail;
+      card.detail.parentElement.dataset.compact = file.revision?.slice(0, 7) || file.detail;
+      card.version.disabled = !file.canChooseVersion;
+      card.commit.hidden = !file.canChooseVersion || !file.revision;
+      const tooltip = formatFileTooltip(file);
+      setTooltip(card.version, file.canChooseVersion ? `Choose version\n${tooltip}` : tooltip);
+      setTooltip(card.version.closest('.file-card'), tooltip);
+    }
     state.query = state.matchOnly ? state.findText : '';
     elements.search.value = state.findText;
     elements.matchOnly.checked = state.matchOnly;
@@ -233,6 +261,7 @@
     }
     updateFilterButtons();
     applySplitRatio();
+    elements.sheetSelect.disabled = !state.sheet;
     if (state.sheet) {
       selectSheet(state.sheet, false);
     } else {
@@ -240,7 +269,10 @@
       const option = document.createElement('option');
       option.textContent = 'No worksheets';
       elements.sheetSelect.append(option);
-      elements.sheetSelect.disabled = true;
+      elements.sheetDimensions.textContent = '';
+      elements.rowRange.textContent = 'Rows 0 of 0';
+      elements.rowLoading.hidden = true;
+      elements.retryRows.hidden = true;
       elements.emptyState.hidden = false;
       elements.emptyTitle.textContent = 'No worksheets';
       elements.emptyDetail.textContent = 'Neither workbook contains a worksheet to compare.';
@@ -2206,6 +2238,11 @@
   elements.openLocalFile.addEventListener('click', () => {
     vscode.postMessage({ type: 'openLocalFile' });
   });
+
+  for (const [side, card] of Object.entries(fileCards)) {
+    card.version.addEventListener('click', () => vscode.postMessage({ type: 'chooseVersion', side }));
+    card.commit.addEventListener('click', () => vscode.postMessage({ type: 'viewCommit', side }));
+  }
 
   elements.diffModeSwitch.addEventListener('click', (event) => {
     const button = event.target.closest('[data-mode]');

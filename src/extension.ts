@@ -1,5 +1,7 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { describeFile } from './file-source';
+import { pickWorkbookVersion } from './git-versions';
 import { WorkbookComparison } from './model';
 import { ExcelDiffPanel, type WebviewAssets } from './panel';
 import { WorkbookParserWorker } from './parse-worker-client';
@@ -76,6 +78,19 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       const right = uris[1];
       if (left && right) {
         await openComparison(context, left, right, true, webviewAssets, timingOutput);
+      }
+    }),
+    vscode.commands.registerCommand('excelDiffViewer.compareGitVersions', async (resource?: vscode.Uri) => {
+      const uri = await resolveExcelResource(resource, undefined, 'Choose an Excel workbook to compare Git versions');
+      if (!uri) { return; }
+      try {
+        const file = await describeFile(uri);
+        const left = await pickWorkbookVersion(file, 'Before');
+        if (!left) { return; }
+        const right = await pickWorkbookVersion(file, 'After');
+        if (right) { await openComparison(context, left, right, true, webviewAssets, timingOutput); }
+      } catch (error) {
+        void vscode.window.showErrorMessage(`Could not choose Excel versions: ${String(error)}`);
       }
     }),
     vscode.commands.registerCommand(
@@ -206,19 +221,22 @@ async function openComparison(
   if (originalTab) {
     timing.mark('SCM diff detected');
   }
-  const ignoreWhitespace = vscode.workspace
-    .getConfiguration('excelDiffViewer')
-    .get<boolean>('ignoreWhitespace', false);
-  const parserWorker = WorkbookComparison.mayReuse(left, right, ignoreWhitespace)
-    ? undefined
-    : new WorkbookParserWorker(context.extensionUri, timingOutput);
-  const buildComparison = (): Promise<WorkbookComparison> =>
-    WorkbookComparison.create(left, right, ignoreWhitespace, timing, parserWorker);
+  const buildComparison = async (before: vscode.Uri, after: vscode.Uri): Promise<WorkbookComparison> => {
+    const ignoreWhitespace = vscode.workspace.getConfiguration('excelDiffViewer').get<boolean>('ignoreWhitespace', false);
+    const parserWorker = WorkbookComparison.mayReuse(before, after, ignoreWhitespace)
+      ? undefined
+      : new WorkbookParserWorker(context.extensionUri, timingOutput);
+    try {
+      return await WorkbookComparison.create(before, after, ignoreWhitespace, timing, parserWorker);
+    } finally {
+      parserWorker?.dispose();
+    }
+  };
 
   let panel: ExcelDiffPanel | undefined;
   try {
     // Start fetching Git/LFS versions while VS Code creates the Webview.
-    const comparisonPromise = buildComparison();
+    const comparisonPromise = buildComparison(left, right);
     void comparisonPromise.catch(() => {});
     const assets = await webviewAssets;
     const panelStartedAt = performance.now();
@@ -227,6 +245,7 @@ async function openComparison(
       `Excel Diff · ${resourceName(right)}`,
       originalTab?.group.viewColumn,
       timing,
+      buildComparison,
       assets
     );
     timing.measure('create Webview panel', panelStartedAt);
@@ -253,14 +272,11 @@ async function openComparison(
     timing.mark('comparison sent to Webview');
     return true;
   } catch (error) {
-    parserWorker?.dispose();
     timing.mark('comparison failed');
     const message = error instanceof Error ? error.message : String(error);
     await panel?.showLoadError(message);
     await vscode.window.showErrorMessage(`Excel comparison failed: ${message}`);
     return false;
-  } finally {
-    parserWorker?.dispose();
   }
 }
 

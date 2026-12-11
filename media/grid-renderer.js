@@ -6,6 +6,12 @@ class WorksheetGridRenderer {
     this.rows = new Map();
   }
 
+  clear() {
+    this.table = null;
+    this.rows.clear();
+    this.element.replaceChildren();
+  }
+
   render(schema, rowVersion, entries, createHeader, createRow, columnCount) {
     if (this.schema !== schema || !this.table) {
       this.schema = schema;

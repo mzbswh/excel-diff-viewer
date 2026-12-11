@@ -2,7 +2,7 @@
   "name": "excel-diff-viewer",
   "displayName": "Excel Diff Viewer",
   "description": "A modern side-by-side Excel workbook diff viewer for Visual Studio Code.",
-  "version": "1.3.4",
+  "version": "1.3.5",
   "publisher": "mzbswh",
   "author": {
     "name": "mzbswh"
@@ -85,6 +85,11 @@
         "title": "Excel Diff Viewer: Compare Two Files"
       },
       {
+        "command": "excelDiffViewer.compareGitVersions",
+        "title": "Excel Diff Viewer: Compare Git Versions",
+        "icon": "$(git-compare)"
+      },
+      {
         "command": "excelDiffViewer.selectForCompare",
         "title": "Excel Diff Viewer: Select for Compare",
         "icon": "$(pin)"
@@ -110,6 +115,11 @@
           "command": "excelDiffViewer.compareWithSelected",
           "when": "resourceExtname =~ /\\.(xlsx|xlsm|xlsb|xls)$/i && excelDiffViewer.hasSelectedFile",
           "group": "navigation@81"
+        },
+        {
+          "command": "excelDiffViewer.compareGitVersions",
+          "when": "resourceExtname =~ /\\.(xlsx|xlsm|xlsb|xls)$/i",
+          "group": "navigation@82"
         }
       ],
       "commandPalette": [
@@ -122,6 +132,18 @@
     "configuration": {
       "title": "Excel Diff Viewer",
       "properties": {
+        "excelDiffViewer.commitViewer": {
+          "type": "string",
+          "enum": ["ask", "vscode", "gitlens"],
+          "enumDescriptions": [
+            "Choose a viewer the next time GitLens is available.",
+            "Open commits in the built-in VS Code editor.",
+            "Open commits in GitLens Inspect when available."
+          ],
+          "default": "ask",
+          "scope": "application",
+          "description": "Where to open a commit from Excel Diff Viewer. VS Code opens the commit when GitLens is unavailable."
+        },
         "excelDiffViewer.theme": {
           "type": "string",
           "enum": [

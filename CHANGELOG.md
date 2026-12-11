@@ -2,6 +2,12 @@
 
 All notable changes to Excel Diff Viewer are documented in this file.
 
+## 1.3.5 - 2026-12-11
+
+- Switch Before and After independently between the working file, staged version, HEAD, and older commits.
+- Open commits in VS Code or GitLens Inspect and remember the selected viewer. GitLens File History opens the workbook being compared.
+- Keep the version controls aligned and show short commit IDs in narrow windows.
+
 ## 1.3.4 - 2026-12-10
 
 - Declare support for the VS Code Agents window so Excel Diff Viewer appears under Supported extensions and is enabled by default.

@@ -8,6 +8,7 @@ Excel Diff Viewer reads workbook versions exposed by Visual Studio Code Source C
 
 - Compare `.xlsx`, `.xlsm`, `.xlsb`, and `.xls` workbooks.
 - Automatically replace compatible Excel SCM diff tabs with the Excel Diff Viewer.
+- Compare the working file, the staged version, or past Git commits, and open the changes from a selected commit.
 - Compare two arbitrary files from the Command Palette.
 - Select one workbook in the Explorer and compare it with another.
 - Switch between side-by-side and combined views with the layout buttons.
@@ -34,7 +35,7 @@ You can also install it from the Command Palette with **Extensions: Install Exte
 Download the `.vsix` file from the [latest GitHub Release](https://github.com/mzbswh/excel-diff-viewer/releases/latest), then run:
 
 ```bash
-code --install-extension excel-diff-viewer-1.3.4.vsix
+code --install-extension excel-diff-viewer-1.3.5.vsix
 ```
 
 ## Usage
@@ -46,6 +47,14 @@ Open an Excel change from the Source Control view. When both sides resolve to su
 When automatic takeover is enabled, Excel Diff Viewer adds explicit Excel entries to the profile's `workbench.diffEditorAssociations`. This makes Excel diff tabs use VS Code's default diff editor before takeover. Existing explicit Excel diff associations are preserved. Regular workbook tabs continue to use the viewer selected in `workbench.editorAssociations`.
 
 Automatic takeover can be disabled with `excelDiffViewer.autoOpenScmDiff`.
+
+### Choose Git versions and view commits
+
+Click **Before** or **After** at the top of a comparison to choose a version for that side. Pick **Working tree** for the current saved file, **Staged version** for the file in the Git index, **Current commit (HEAD)** for the checked-out commit, or an older commit from the list. Use **Show older commits…** to load more of the file’s history at its compared path.
+
+Click the commit icon beside a version or a commit in the picker. If GitLens is available, choose the built-in VS Code view or GitLens Inspect. GitLens also opens File History for the workbook. Excel Diff Viewer remembers your choice, and you can set `excelDiffViewer.commitViewer` to `ask` to choose again. If GitLens is unavailable, the built-in VS Code view opens.
+
+To start from a workbook without local changes, right-click it in the Explorer and choose **Excel Diff Viewer: Compare Git Versions**, or run the same command from the Command Palette.
 
 ### Compare two files
 

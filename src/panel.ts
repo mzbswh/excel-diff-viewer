@@ -1,4 +1,6 @@
 import * as vscode from 'vscode';
+import { viewWorkbookCommit } from './commit-viewer';
+import { pickWorkbookVersion } from './git-versions';
 import { WorkbookComparison, type RowFilter, type ViewOptions, type LocationRequest } from './model';
 import type { DiffOpenTiming } from './timing';
 
@@ -38,6 +40,11 @@ export interface WebviewAssets {
 
 interface OpenLocalFileMessage {
   type: 'openLocalFile';
+}
+
+interface VersionMessage {
+  type: 'chooseVersion' | 'viewCommit';
+  side: 'left' | 'right';
 }
 
 interface RequestChangeMessage extends ViewOptions {
@@ -96,7 +103,8 @@ type WebviewMessage =
   | UpdateSettingMessage
   | ReadyMessage
   | TimingMessage
-  | OpenLocalFileMessage;
+  | OpenLocalFileMessage
+  | VersionMessage;
 
 export class ExcelDiffPanel {
   private disposed = false;
@@ -107,11 +115,13 @@ export class ExcelDiffPanel {
   private rowQueue: RequestRowsMessage[] = [];
   private latestViewRequest = 0;
   private drainingRows = false;
+  private changingVersion = false;
 
   private constructor(
     private readonly panel: vscode.WebviewPanel,
     private readonly extensionUri: vscode.Uri,
     private readonly timing: DiffOpenTiming,
+    private readonly buildComparison: (left: vscode.Uri, right: vscode.Uri) => Promise<WorkbookComparison>,
     private readonly assets?: WebviewAssets
   ) {
     const configurationListener = vscode.workspace.onDidChangeConfiguration((event) => {
@@ -136,6 +146,7 @@ export class ExcelDiffPanel {
     title: string,
     viewColumn = vscode.ViewColumn.Active,
     timing: DiffOpenTiming,
+    buildComparison: (left: vscode.Uri, right: vscode.Uri) => Promise<WorkbookComparison>,
     assets?: WebviewAssets
   ): ExcelDiffPanel {
     const panel = vscode.window.createWebviewPanel(
@@ -156,6 +167,7 @@ export class ExcelDiffPanel {
       panel,
       context.extensionUri,
       timing,
+      buildComparison,
       assets
     );
   }
@@ -175,6 +187,7 @@ export class ExcelDiffPanel {
 
   async setComparison(comparison: WorkbookComparison): Promise<void> {
     this.comparison = comparison;
+    this.rowQueue = [];
     await this.initialize();
   }
 
@@ -225,6 +238,15 @@ export class ExcelDiffPanel {
       return;
     }
     if (!this.comparison) { return; }
+    if (message.type === 'chooseVersion' || message.type === 'viewCommit') {
+      if (message.side !== 'left' && message.side !== 'right') { return; }
+      if (message.type === 'chooseVersion') {
+        await this.chooseVersion(this.comparison, message.side);
+      } else {
+        await viewWorkbookCommit(this.comparison.summary[message.side]);
+      }
+      return;
+    }
     if (message.type === 'openLocalFile') {
       const localUri = await findLocalWorkbookUri(
         this.comparison.summary.right.uri,
@@ -295,6 +317,32 @@ export class ExcelDiffPanel {
         await vscode.workspace
           .getConfiguration('excelDiffViewer')
           .update(message.key, message.value, vscode.ConfigurationTarget.Global);
+      }
+    }
+  }
+
+  private async chooseVersion(comparison: WorkbookComparison, side: 'left' | 'right'): Promise<void> {
+    if (this.changingVersion) { return; }
+    this.changingVersion = true;
+    let loading = false;
+    try {
+      const version = await pickWorkbookVersion(comparison.summary[side], side === 'left' ? 'Before' : 'After');
+      if (!version || this.disposed) { return; }
+      loading = true;
+      await this.panel.webview.postMessage({ type: 'versionLoading', loading });
+      const left = side === 'left' ? version : vscode.Uri.parse(comparison.summary.left.uri);
+      const right = side === 'right' ? version : vscode.Uri.parse(comparison.summary.right.uri);
+      const updated = await this.buildComparison(left, right);
+      if (!this.disposed) { await this.setComparison(updated); }
+    } catch (error) {
+      if (!this.disposed) {
+        const detail = error instanceof Error ? error.message : String(error);
+        void vscode.window.showErrorMessage(`Could not switch Excel versions. ${detail}`);
+      }
+    } finally {
+      this.changingVersion = false;
+      if (loading && !this.disposed) {
+        await this.panel.webview.postMessage({ type: 'versionLoading', loading: false });
       }
     }
   }
@@ -381,15 +429,9 @@ export class ExcelDiffPanel {
         <strong>Excel Diff</strong>
       </div>
       <div class="file-comparison">
-        <div class="file-card left-file">
-          <span class="side-label">Before</span>
-          <div><strong id="left-name">Loading…</strong><span id="left-detail"></span></div>
-        </div>
+        ${renderFileCard('left', 'Before')}
         <div class="compare-arrow" aria-hidden="true">→</div>
-        <div class="file-card right-file">
-          <span class="side-label">After</span>
-          <div><strong id="right-name">Loading…</strong><span id="right-detail"></span></div>
-        </div>
+        ${renderFileCard('right', 'After')}
       </div>
       <div class="summary" id="summary"></div>
       <button
@@ -596,6 +638,24 @@ function isTextDiffGranularity(value: string): value is TextDiffGranularity {
 
 function isTextDiffLayout(value: string): value is TextDiffLayout {
   return value === 'sideBySide' || value === 'inline' || value === 'stacked';
+}
+
+function renderFileCard(side: 'left' | 'right', label: 'Before' | 'After'): string {
+  return /* html */ `<div class="file-card">
+    <button class="file-version" id="${side}-version" type="button" aria-label="Choose ${label} version" disabled>
+      <span class="file-version-copy">
+        <strong id="${side}-name">Loading…</strong>
+        <span class="file-version-meta">
+          <span class="file-side">${label}</span>
+          <span class="file-version-detail"><span id="${side}-detail"></span></span>
+        </span>
+      </span>
+      <svg class="version-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+    </button>
+    <button class="file-commit" id="${side}-commit" type="button" aria-label="View ${label} commit" data-tooltip="View commit" hidden>
+      <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M1.5 8H5m6 0h3.5"/></svg>
+    </button>
+  </div>`;
 }
 
 async function findLocalWorkbookUri(...sources: string[]): Promise<vscode.Uri | undefined> {
